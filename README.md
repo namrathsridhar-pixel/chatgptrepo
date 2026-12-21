@@ -32,3 +32,13 @@ Use a clean virtual environment and install only the required adapters from [req
 **Security boundary** — Keep the application on a trusted single-user machine. Do not expose it through a network proxy. Scope performs no source remediation. Database roles and OS permissions must enforce read-only access. Source metadata and reports can still be sensitive.
 
 India only. Review the [Act](https://www.indiacode.nic.in/bitstream/123456789/22037/1/a2023-22.pdf), [final Rules](https://www.meity.gov.in/static/uploads/2025/11/53450e6e5dc0bfa85ebd78686cadad39.pdf) and [phased commencement](https://egazette.gov.in/WriteReadData/2025/267647.pdf) with counsel. As of 21 December 2026 the core duties mapped in this pilot are scheduled for May 2027. Internal policy controls may already apply.
+
+## Review and verification
+
+- [Connector setup, policy fields, receipt ledger and limitations](docs/operations.md)
+- [Compliance review, product comparison and pilot acceptance criteria](docs/research.md)
+- [Automated checks](tests/test_scope.py) and [browser workflow](tests/browser_flow.py)
+
+You can map one field from its finding using **Map field to policy**. Record a decision already made by the responsible reviewer, then apply and rescan. This action changes the session register only. It does not alter the source or approve processing.
+
+Run `python -m unittest discover -v` for the automated suite. Local SQLite and DuckDB were scanned directly. A temporary PostgreSQL database verified the query layer and denied-table handling. Remote TLS, MySQL, MariaDB, SQL Server, Oracle and MongoDB require environment-specific validation before use.
