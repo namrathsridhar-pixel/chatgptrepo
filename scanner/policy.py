@@ -46,7 +46,7 @@ RULES = {
         "Review",
         "Purpose not evidenced",
         "§4",
-        "Map an observed purpose column or supply a verified single-purpose source.",
+        "Map an observed purpose column. Confirm that the column represents actual processing.",
     ),
     "raw": (
         "To fix",
@@ -107,6 +107,12 @@ RULES = {
         "Notice or receipt mismatch",
         "§§5–6 · Rule 3",
         "Check that the receipt identifies the approved notice version and preserves evidence of affirmative action.",
+    ),
+    "collection": (
+        "Review",
+        "Collection time missing",
+        "§§5–6",
+        "Map when this purpose-specific collection occurred so its timing can be checked against the grant.",
     ),
     "before": (
         "Review",
@@ -300,7 +306,9 @@ class Ledger:
             when,
             token(row.get("status")).lower(),
             token(row.get("notice")),
-            bool(token(row.get("receipt"))),
+            isinstance(row.get("receipt"), str)
+            and token(row.get("receipt")).lower()
+            not in {"", "false", "none", "null", "no", "0", "na", "n/a"},
             token(row.get("expires_at")),
         )
         prev = self.events.get(key)
@@ -327,6 +335,8 @@ class Ledger:
             return "expired"
         if not proof or not notice or notice != r.get("terms"):
             return "notice"
+        if not r.get("collected"):
+            return "collection"
         if r.get("collected"):
             at = moment(row.get(r["collected"]))
             if not at or at > self.now or at < when:
@@ -369,8 +379,10 @@ def check(row, r, state, method, ledger):
         issues.append("approval")
     if not r.get("terms"):
         issues.append("terms")
-    if not r.get("purpose") or (
-        r.get("purpose_field") and not token(row.get(r["purpose_field"]))
+    if (
+        not r.get("purpose_field")
+        or not r.get("purpose")
+        or (r.get("purpose_field") and not token(row.get(r["purpose_field"])))
     ):
         issues.append("no_purpose")
     elif r.get("purpose_field") and token(row.get(r["purpose_field"])) != r["purpose"]:

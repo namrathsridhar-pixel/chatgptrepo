@@ -337,6 +337,7 @@ function detail(index) {
         ])
       : '<div class="banner">No matching entry in the selected register.</div>'
   }
+  <div>${btn("map", "Map field to policy", "file", "link", index)}</div>
   <h3 class="sep">Reasons and next actions</h3><p class="small">A row can have more than one reason. Its outcome uses the most serious result.</p>
   ${reasons.map((k) => `<div class="detail"><div class="between">${badge(rules(k)[0])}<small>${fmt(f.reasons[k])} rows</small></div><h3>${esc(rules(k)[1])}</h3><small>${esc(rules(k)[2])} · ${esc(k)}</small><p>${esc(rules(k)[3])}</p></div>`).join("")}
   <h3 class="sep">Review assignment</h3><div class="cols"><label>Owner<select id="owner">${opt(["Privacy", "Security", "Data team", "Legal"], last.owner)}</select></label><label>Progress<select id="work">${opt(["Open", "Investigating", "Ready to retest"], last.state)}</select></label></div><p class="small">Assignments stay in this session. Only a rescan can change the evidence.</p>${log.map((x) => `<small>${when(x.time)} · ${esc(x.owner)} · ${esc(x.state)}</small>`).join("")}`,
@@ -381,7 +382,7 @@ function register() {
         ["Receipt table", policy.ledger || "Not linked"],
         ["Policy SHA-256", report.policy_hash],
       ],
-    )}<p>Use an approved register of fields, purposes, terms and storage requirements. Reference IDs are supplied by the operator. Scope cannot authenticate a reviewer or interpret a contract.</p></div><div class="card"><div class="toolbar"><h2>Registered fields</h2>${btn("template", "Example JSON", "export", "link")}</div>${policy.fields.length ? table(["Location", "Category", "Purpose", "Ground", "Storage", "Decision", "Approval"], policy.fields.map((r) => `<tr><td class="field">${esc(r.table + "." + r.column)}</td><td>${esc(r.category)}</td><td>${esc(r.purpose)}</td><td>${esc(r.basis)}</td><td>${esc(r.storage)}</td><td>${esc(r.decision)}</td><td>${esc(r.approval || "—")}</td></tr>`).join("")) : '<div class="empty">No register linked. Import a register to check approvals.</div>'}</div></div>`;
+    )}<p>Use an approved register of fields, purposes, terms and storage requirements. Reference IDs are supplied by the operator. Scope cannot authenticate a reviewer or interpret a contract.</p></div><div class="card"><div class="toolbar"><h2>Registered fields</h2>${btn("template", "Example JSON", "export", "link")}</div>${policy.fields.length ? table(["Location", "Category", "Purpose", "Ground", "Storage", "Decision", "Approval"], policy.fields.map((r) => `<tr><td class="field">${esc(r.table + "." + r.column)}</td><td>${esc(r.category)}</td><td>${esc(r.purpose)}</td><td>${esc(r.basis)}</td><td>${esc(r.storage)}</td><td>${esc(r.decision)}</td><td>${esc(r.approval || "—")}</td></tr>`).join("")) : '<div class="empty">No register linked. Open any finding and choose Map field to policy, or import a register.</div>'}</div></div>`;
 }
 function historyView() {
   main.innerHTML =
@@ -702,6 +703,16 @@ async function action(a, v, el) {
     case "detail":
       detail(Number(v));
       break;
+    case "map":
+      mapField(Number(v));
+      break;
+    case "mapSave":
+      await api("rescan", {
+        id: report.id,
+        policy: changedRegister(Number(v)),
+      });
+      await monitor();
+      break;
     case "assign":
       tasks[v] = await api("task", {
         id: report.id,
@@ -869,3 +880,53 @@ init().catch(
     (main.innerHTML =
       '<div class="card empty">Unable to reach the local scanner. Open the address printed by the running Python server.</div>'),
 );
+
+function mapField(index) {
+  const f = report.findings[index],
+    r = f.rule;
+  function line(k, title, placeholder = "", type = "text", value = r[k] ?? "") {
+    return `<label>${esc(title)}<input id="map-${k}" type="${type}" placeholder="${esc(placeholder)}" value="${esc(value)}" maxlength="300"></label>`;
+  }
+  const pick = (k, t, values) =>
+    `<label>${t}<select id="map-${k}">${opt(values, r[k])}</select></label>`;
+  show(
+    "Map field to policy",
+    `<div class="row">${symbol(f.category)}<div><h3>${esc(f.category)}</h3><span class="field">${esc(f.table + "." + f.column)}</span></div></div>
+ <div class="help">Transcribe an existing decision from Legal or Compliance. Editing a mapping does not create approval. Unknown evidence stays in review.</div>
+ <h3>Register and approval</h3>
+ <div class="cols">${line("version", "Register version", "", "text", policy.version === "Unmapped" ? "Draft 1" : policy.version)}${pick("decision", "Recorded decision", ["pending", "approved", "denied", "prohibited"])}
+ ${pick("reviewer", "Reviewing function", ["", "Legal", "Compliance"])}${line("approval", "Decision reference", "e.g. GOV-128")}
+ ${line("valid_until", "Approval valid through", "", "date")}${line("terms", "Notice or terms version", "e.g. notice-v3")}</div>
+ <h3 class="sep">Purpose and authority</h3><div class="cols">
+ ${line("purpose", "Approved purpose", "e.g. Account")}${line("purpose_field", "Purpose column", "e.g. purpose")}
+ ${pick("basis", "Processing ground", ["", "consent", ..."abcdefghi".split("").map((x) => "7(" + x + ")")])}${line("authority", "Section 7 evidence reference", "If applicable")}
+ ${line("ledger", "Receipt table for this source", "e.g. receipts", "text", policy.ledger || "")}${line("subject", "Subject ID column", "e.g. ref")}
+ ${line("collected", "Collection time column", "e.g. created")}${line("dob", "Birth date column", "If applicable")}</div>
+ <h3 class="sep">Storage and retention</h3><div class="cols">
+ ${pick("storage", "Required representation", ["", "mask", "readable"])}${line("days", "Retention period in days", "Approved duration", "number")}
+ ${line("trigger", "Retention start column", "e.g. created")}${line("hold", "Legal hold column", "If applicable")}</div>
+ <p class="small">Use column names, never personal values. The receipt table mapping applies to the entire database. Download the revised register from Policy register after the scan.</p>`,
+    btn("detail", "Back", "left", "btn", index) +
+      btn("mapSave", "Apply & rescan", "refresh", "btn primary", index),
+  );
+}
+function changedRegister(i) {
+  const { table, column, category } = report.findings[i];
+  const fields = policy.fields.filter(
+    (r) =>
+      !(r.table === table && r.column === column && r.category === category),
+  );
+  const item = { table, column, category };
+  for (const e of modal.querySelectorAll('[id^="map-"]')) {
+    const k = e.id.slice(4),
+      val = e.value.trim();
+    if (!val || ["version", "ledger"].includes(k)) continue;
+    item[k] = k === "days" ? Number(val) : val;
+  }
+  return {
+    version: $("#map-version").value.trim(),
+    source: report.source,
+    ledger: $("#map-ledger").value.trim(),
+    fields: [...fields, item],
+  };
+}

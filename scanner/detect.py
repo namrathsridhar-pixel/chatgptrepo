@@ -105,6 +105,10 @@ def detect(s, expected=None):
     s = unicodedata.normalize("NFKC", s.strip())
     if not s:
         return {}
+    if not s.isascii():
+        s = "".join(str(unicodedata.decimal(c)) if c.isdecimal() else c for c in s)
+    # Suppress overlapping numeric detections only, never a separate match in the same note.
+    occupied = []
     hits = {}
 
     def put(kind, state="Readable", why="Value pattern"):
@@ -117,12 +121,24 @@ def detect(s, expected=None):
     for m in AAD.finditer(s):
         n = re.sub(r"\D", "", m[0])
         if verhoeff(n):
+            occupied.append(m.span())
             put("Aadhaar", "Readable", "Pattern + Verhoeff")
     for m in CARD.finditer(s):
         n = re.sub(r"\D", "", m[0])
         if luhn(n):
+            occupied.append(m.span())
             put("Payment card", "Readable", "Pattern + Luhn")
-    if PHONE.search(s) and not ("Aadhaar" in hits or "Payment card" in hits):
+    if occupied:
+        # A phone-like fragment inside another identifier is not a second category.
+        from bisect import bisect_right
+
+        occupied.sort()
+        for m in PHONE.finditer(s):
+            i = bisect_right(occupied, (m.end() - 1, len(s) + 1))
+            if not i or occupied[i - 1][1] <= m.start():
+                put("Mobile")
+                break
+    elif PHONE.search(s):
         put("Mobile")
     if re.search(
         r"\b[\w.-]{2,80}@(?:ybl|ok\w+|upi|paytm|axl|ibl|apl|sbi|icici|hdfcbank)\b(?!\.)",
