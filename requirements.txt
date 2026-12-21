@@ -1,0 +1,7 @@
+# Optional adapters. SQLite and the demo use only Python's standard library.
+duckdb>=1.4.4,<3
+psycopg[binary]>=3.2.10,<4
+PyMySQL>=1.1.2,<2
+pyodbc>=5.2,<6
+oracledb>=3.4,<27
+pymongo>=4.15,<5
